@@ -1,0 +1,395 @@
+import React, { useState } from 'react';
+import { RefreshCcw, DollarSign, TrendingUp, TrendingDown, ChevronsDown, ChevronsUp, Target, Sliders, Sparkle } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+
+/**
+ * Fungsi untuk menghasilkan data tiruan (mock data) dinamis untuk kode saham apa pun.
+ * Data ini bersifat simulasi dan tidak akurat.
+ * @param {string} code - Kode saham yang akan dianalisis.
+ * @returns {object} Objek yang berisi data saham yang disimulasikan.
+ */
+const generateMockData = (code) => {
+  const lastPrice = Math.floor(Math.random() * (10000 - 100) + 100);
+  const priceChangePct = (Math.random() * 5 - 2.5).toFixed(2); // -2.5% to +2.5%
+  const volume = Math.floor(Math.random() * (20000000 - 1000000) + 1000000);
+  const transactionValue = lastPrice * volume;
+  const avgVolume5d = volume * (1 + (Math.random() * 0.2 - 0.1));
+  const avgVolume20d = volume * (1 + (Math.random() * 0.3 - 0.15));
+
+  const bidOfferRatio = Math.random() * (1.5 - 0.5) + 0.5; // 0.5 to 1.5
+  const baseBidVolume = Math.floor(Math.random() * 500000 + 50000);
+  const baseOfferVolume = baseBidVolume * (1 / bidOfferRatio);
+
+  const orderBook = {
+    bid: Array.from({ length: 4 }, (_, i) => ({
+      price: lastPrice - (i + 1) * 25,
+      volume: Math.floor(baseBidVolume * (1 + Math.random() * 0.5)),
+    })),
+    offer: Array.from({ length: 4 }, (_, i) => ({
+      price: lastPrice + (i + 1) * 25,
+      volume: Math.floor(baseOfferVolume * (1 + Math.random() * 0.5)),
+    })),
+  };
+
+  const iep = lastPrice + Math.floor(Math.random() * (50 - -50) - 50);
+
+  return {
+    lastPrice,
+    priceChangePct: parseFloat(priceChangePct),
+    volume,
+    transactionValue,
+    avgVolume5d,
+    avgVolume20d,
+    orderBook,
+    iep,
+  };
+};
+
+// Komponen Utama Aplikasi
+const App = () => {
+  const [stockCode, setStockCode] = useState('');
+  const [analysisResult, setAnalysisResult] = useState('');
+  const [summary, setSummary] = useState('');
+  const [investmentStrategy, setInvestmentStrategy] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSummarizing, setIsSummarizing] = useState(false);
+  const [isStrategizing, setIsStrategizing] = useState(false);
+  const [error, setError] = useState('');
+  
+  // Kunci API untuk memanggil Gemini API.
+  // Harap ganti "YOUR_GEMINI_API_KEY" dengan kunci API Anda sendiri.
+  const apiKey = "YOUR_GEMINI_API_KEY";
+  
+  // Fungsi untuk memformat angka dengan koma
+  const formatNumber = (num) => {
+    if (num === null || num === undefined) return 'N/A';
+    return new Intl.NumberFormat('id-ID').format(num);
+  };
+
+  // Fungsi utama untuk analisis
+  const handleAnalyze = () => {
+    setError('');
+    setAnalysisResult('');
+    setSummary('');
+    setInvestmentStrategy('');
+    if (!stockCode) {
+      setError('Silakan masukkan kode saham.');
+      return;
+    }
+
+    const upperCaseCode = stockCode.toUpperCase();
+    const data = generateMockData(upperCaseCode);
+
+    setIsLoading(true);
+    // Simulasikan penundaan panggilan API
+    setTimeout(() => {
+      let analysis = generateAnalysis(data, upperCaseCode);
+      setAnalysisResult(analysis);
+      setIsLoading(false);
+    }, 1500);
+  };
+
+  // Logika untuk menghasilkan laporan analisis
+  const generateAnalysis = (data, code) => {
+    const { lastPrice, priceChangePct, volume, transactionValue, avgVolume5d, avgVolume20d, orderBook, iep } = data;
+
+    const totalBidVolume = orderBook.bid.reduce((sum, level) => sum + level.volume, 0);
+    const totalOfferVolume = orderBook.offer.reduce((sum, level) => sum + level.volume, 0);
+    const bidOfferRatio = totalBidVolume / totalOfferVolume;
+    let bidOfferAnalysis = '';
+    if (bidOfferRatio > 1.2) {
+      bidOfferAnalysis = 'Sisi bid jauh lebih tebal, menandakan akumulasi yang kuat dan potensi kenaikan harga. Terlihat banyak antrean beli di beberapa level harga.';
+    } else if (bidOfferRatio < 0.8) {
+      bidOfferAnalysis = 'Sisi offer lebih tebal, menunjukkan adanya distribusi atau tekanan jual yang signifikan. Kenaikan harga mungkin tertahan.';
+    } else {
+      bidOfferAnalysis = 'Sisi bid dan offer relatif seimbang, menunjukkan pasar berada dalam kondisi konsolidasi.';
+    }
+
+    let supplyDemand = '';
+    if (totalBidVolume > totalOfferVolume * 1.5) {
+      supplyDemand = 'Demand sangat kuat, suplai tipis, terjadi imbalance signifikan yang menguntungkan pembeli. Harga cenderung bergerak naik.';
+    } else if (totalOfferVolume > totalBidVolume * 1.5) {
+      supplyDemand = 'Suplai sangat besar, demand lemah, terjadi tekanan jual yang signifikan. Harga cenderung tertekan turun.';
+    } else {
+      supplyDemand = 'Kondisi suplai dan demand relatif seimbang, pasar konsolidasi.';
+    }
+
+    const strongSupport = Math.min(...orderBook.bid.map(l => l.price));
+    const nearestResistance = Math.max(...orderBook.offer.map(l => l.price));
+    const supportReason = `Level ${formatNumber(strongSupport)} memiliki volume bid terbesar, menjadikannya level support psikologis yang kuat.`;
+    const resistanceReason = `Level ${formatNumber(nearestResistance)} memiliki volume offer yang cukup tebal, menjadikannya target profit terdekat.`;
+
+    const isVolumeAboveAvg = volume > avgVolume5d && volume > avgVolume20d;
+    let volumeAnalysis = isVolumeAboveAvg
+      ? `Volume transaksi hari ini (${formatNumber(volume)}) di atas rata-rata 5 dan 20 hari. Ini menunjukkan minat pasar yang tinggi dan pergerakan harga yang signifikan.`
+      : `Volume transaksi hari ini (${formatNumber(volume)}) di bawah rata-rata, menandakan pasar kurang aktif.`;
+
+    const isIepSmaller = iep < lastPrice;
+    const iepAdvice = isIepSmaller
+      ? 'IEP lebih kecil dari harga terakhir. Ini sinyal positif. Lanjutkan analisis. '
+      : 'IEP lebih besar atau sama dengan harga terakhir, menandakan potensi tekanan jual. Hati-hati untuk tidak membeli.';
+
+    let recommendation = 'Hold';
+    let strategy = '';
+    let prediction = 'Konsolidasi dalam rentang sempit.';
+
+    if (bidOfferRatio > 1.2 && isVolumeAboveAvg && isIepSmaller) {
+      recommendation = 'Buy';
+      prediction = 'Harga diprediksi akan bergerak naik dalam 1 minggu ke depan, berpotensi menguji level resistance.';
+      strategy = `Entry: ${formatNumber(lastPrice)}, TP: ${formatNumber(nearestResistance)}, Cut Loss: ${formatNumber(strongSupport)}`;
+    } else if (bidOfferRatio < 0.8 && !isVolumeAboveAvg) {
+      recommendation = 'Sell';
+      prediction = 'Harga diprediksi akan bergerak turun atau stagnan dalam 1 minggu ke depan karena tekanan jual yang kuat.';
+      strategy = `Entry: N/A, TP: N/A, Cut Loss: ${formatNumber(strongSupport)}`;
+    } else {
+      recommendation = 'Hold';
+      prediction = 'Harga diprediksi akan bergerak sideways dalam 1 minggu ke depan. Tunggu konfirmasi arah pergerakan.';
+      strategy = 'Tunggu sinyal yang lebih jelas, jangan masuk posisi saat ini.';
+    }
+
+    const formattedOutput = `
+      **Analisis Saham ${code} (Simulasi)**
+      ---
+      **Data Pasar Terakhir:**
+      - Harga Terakhir: Rp ${formatNumber(lastPrice)}
+      - Perubahan: ${priceChangePct > 0 ? '+' : ''}${priceChangePct}%
+      - Volume: ${formatNumber(volume)}
+      - Nilai Transaksi: Rp ${formatNumber(transactionValue)}
+      - Rata-rata Volume 5d: ${formatNumber(avgVolume5d)}
+      - Rata-rata Volume 20d: ${formatNumber(avgVolume20d)}
+
+      **Analisa Order Book:**
+      ${bidOfferAnalysis}
+
+      **Analisa Volume & Minat Pasar:**
+      ${volumeAnalysis}
+
+      **Analisa Supply & Demand:**
+      ${supplyDemand}
+
+      **Peringatan IEP:**
+      ${iepAdvice}
+
+      ---
+      **Kesimpulan & Rekomendasi (Simulasi)**
+      **Kondisi Supply & Demand:** ${supplyDemand}
+      **Support:** Rp ${formatNumber(strongSupport)} (${supportReason})
+      **Resistance:** Rp ${formatNumber(nearestResistance)} (${resistanceReason})
+      **Prediksi:** ${prediction}
+      **Rekomendasi:** ${recommendation}
+      **Strategi:** ${strategy}
+    `;
+
+    return formattedOutput;
+  };
+
+  // Fungsi untuk meringkas analisis menggunakan Gemini API
+  const handleSummarize = async () => {
+    if (!analysisResult) {
+      setError('Silakan jalankan analisis terlebih dahulu.');
+      return;
+    }
+    setIsSummarizing(true);
+    setSummary('');
+
+    try {
+      const prompt = `Ringkaslah laporan analisis saham berikut ini menjadi satu paragraf yang mudah dipahami: ${analysisResult}`;
+      const chatHistory = [{ role: "user", parts: [{ text: prompt }] }];
+      const payload = { contents: chatHistory };
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+      
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json();
+      
+      if (result.candidates && result.candidates.length > 0 && result.candidates[0].content && result.candidates[0].content.parts && result.candidates[0].content.parts.length > 0) {
+        setSummary(result.candidates[0].content.parts[0].text);
+      } else {
+        setError("Maaf, gagal menghasilkan ringkasan. Silakan coba lagi.");
+      }
+    } catch (err) {
+      setError(`Terjadi kesalahan: ${err.message}`);
+      console.error(err);
+    } finally {
+      setIsSummarizing(false);
+    }
+  };
+
+  // Fungsi untuk membuat strategi investasi menggunakan Gemini API
+  const handleGenerateStrategy = async () => {
+    if (!analysisResult) {
+      setError('Silakan jalankan analisis terlebih dahulu.');
+      return;
+    }
+    setIsStrategizing(true);
+    setInvestmentStrategy('');
+
+    try {
+      const prompt = `Berdasarkan laporan analisis saham berikut, buatlah strategi investasi yang lebih rinci dan berikan saran tambahan. Fokus pada strategi masuk (entry strategy) dan keluar (exit strategy) yang lebih detail. ${analysisResult}`;
+      const chatHistory = [{ role: "user", parts: [{ text: prompt }] }];
+      const payload = { contents: chatHistory };
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+      
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json();
+      
+      if (result.candidates && result.candidates.length > 0 && result.candidates[0].content && result.candidates[0].content.parts && result.candidates[0].content.parts.length > 0) {
+        setInvestmentStrategy(result.candidates[0].content.parts[0].text);
+      } else {
+        setError("Maaf, gagal menghasilkan strategi. Silakan coba lagi.");
+      }
+    } catch (err) {
+      setError(`Terjadi kesalahan: ${err.message}`);
+      console.error(err);
+    } finally {
+      setIsStrategizing(false);
+    }
+  };
+
+
+  return (
+    <div className="flex flex-col items-center justify-center p-4 sm:p-8 bg-gray-50 min-h-screen font-sans">
+      <div className="w-full max-w-4xl bg-white rounded-2xl shadow-xl p-6 sm:p-10 mb-8">
+        <h1 className="text-2xl sm:text-3xl font-bold text-gray-800 mb-2 text-center">Simulasi Analis Saham BEI</h1>
+        <p className="text-gray-600 text-center mb-6">
+          Masukkan kode saham apa pun untuk mendapatkan laporan analisis simulasi.
+        </p>
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-8">
+          <input
+            type="text"
+            value={stockCode}
+            onChange={(e) => setStockCode(e.target.value)}
+            placeholder="Kode Saham (e.g., BBCA)"
+            className="w-full sm:w-64 p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200"
+          />
+          <button
+            onClick={handleAnalyze}
+            disabled={isLoading}
+            className="w-full sm:w-auto p-3 bg-indigo-600 text-white rounded-lg font-semibold shadow-md hover:bg-indigo-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          >
+            {isLoading ? (
+              <>
+                <RefreshCcw className="animate-spin" size={20} />
+                <span>Menganalisa...</span>
+              </>
+            ) : (
+              'Analisa Saham'
+            )}
+          </button>
+        </div>
+
+        <AnimatePresence mode="wait">
+          {error && (
+            <motion.div
+              initial={{ opacity: 0, y: -20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              className="mt-4 p-4 bg-red-100 text-red-700 rounded-lg border border-red-200"
+            >
+              <p className="font-semibold">Error:</p>
+              <p>{error}</p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {analysisResult && (
+          <div className="mt-4">
+            <AnimatePresence mode="wait">
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 20 }}
+                className="p-6 bg-gray-100 rounded-lg shadow-inner"
+              >
+                <div
+                  className="prose prose-lg text-gray-800"
+                  dangerouslySetInnerHTML={{ __html: analysisResult.replace(/\n/g, '<br />') }}
+                ></div>
+              </motion.div>
+            </AnimatePresence>
+
+            <div className="flex flex-col sm:flex-row gap-4 mt-6">
+                <button
+                    onClick={handleSummarize}
+                    disabled={isSummarizing}
+                    className="w-full p-3 bg-fuchsia-600 text-white rounded-lg font-semibold shadow-md hover:bg-fuchsia-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                    {isSummarizing ? (
+                      <>
+                        <RefreshCcw className="animate-spin" size={20} />
+                        <span>Meringkas...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkle size={20} />
+                        <span>Ringkas Analisis</span>
+                      </>
+                    )}
+                </button>
+                <button
+                    onClick={handleGenerateStrategy}
+                    disabled={isStrategizing}
+                    className="w-full p-3 bg-teal-600 text-white rounded-lg font-semibold shadow-md hover:bg-teal-700 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                    {isStrategizing ? (
+                      <>
+                        <RefreshCcw className="animate-spin" size={20} />
+                        <span>Membuat Strategi...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkle size={20} />
+                        <span>Buat Strategi Investasi</span>
+                      </>
+                    )}
+                </button>
+            </div>
+
+            <AnimatePresence mode="wait">
+              {summary && (
+                <motion.div
+                  key="summary"
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -20 }}
+                  className="mt-6 p-4 bg-blue-100 text-blue-800 rounded-lg border border-blue-200"
+                >
+                  <p className="font-semibold text-lg mb-2">Ringkasan Analisis ✨</p>
+                  <p>{summary}</p>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence mode="wait">
+              {investmentStrategy && (
+                <motion.div
+                  key="strategy"
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -20 }}
+                  className="mt-6 p-4 bg-purple-100 text-purple-800 rounded-lg border border-purple-200"
+                >
+                  <p className="font-semibold text-lg mb-2">Strategi Investasi ✨</p>
+                  <p className="whitespace-pre-wrap">{investmentStrategy}</p>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
+      </div>
+      <footer className="text-center text-sm text-gray-500 mt-4">
+        <p>Aplikasi ini bersifat simulasi dan tidak menggunakan data pasar BEI real-time.</p>
+        <p>Disarankan untuk selalu melakukan riset dan analisis mandiri.</p>
+      </footer>
+    </div>
+  );
+};
+
+export default App;
